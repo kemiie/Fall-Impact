@@ -50,7 +50,10 @@ public class QuestManager : MonoBehaviour
     [Header("Audio")]
     public AudioSource audioSource;
     public AudioClip questProgressSound;
-    public AudioClip questCompleteSound;
+    public AudioClip questCompleteSound; 
+ 
+    [Range(0f, 1f)]
+    public float audioVolume = 1f;
 
     private int questStage = 0;
 
