@@ -21,11 +21,15 @@ public class PetManager : MonoBehaviour
         new List<GameObject>();
 
     [Header("Pet Formation")]
-    public float followDistance = 2f;
+    public float followDistance = 3f;
     public float petSpacing = 1.5f;
     public float followSpeed = 5f;
 
-    [Header("Money")]
+    [Header("Pet Audio")]
+    public AudioSource audioSource;
+    public AudioClip petObtainedSound;
+
+    [Header("Passive Money")]
     public double unclaimedCoins = 0;
 
     private float uiTimer;
@@ -44,14 +48,24 @@ public class PetManager : MonoBehaviour
 
     private void Start()
     {
+        // Automatically find player if not assigned.
+        if (player == null)
+        {
+            GameObject foundPlayer =
+                GameObject.FindGameObjectWithTag("Player");
+
+            if (foundPlayer != null)
+                player = foundPlayer.transform;
+        }
+
         EquipBestPets();
     }
 
     private void Update()
     {
-        // ALL owned pets generate money.
-        unclaimedCoins += GetCoinsPerMinute()
-            * Time.deltaTime / 60.0;
+        // ALL owned pets generate passive money.
+        unclaimedCoins +=
+            GetCoinsPerMinute() * Time.deltaTime / 60.0;
 
         uiTimer += Time.deltaTime;
 
@@ -69,6 +83,10 @@ public class PetManager : MonoBehaviour
         UpdatePetFollowing();
     }
 
+    // =========================
+    // FIX PET LISTS
+    // =========================
+
     private void FixLists()
     {
         while (petRarities.Count < petNames.Count)
@@ -77,6 +95,10 @@ public class PetManager : MonoBehaviour
         while (petRarities.Count > petNames.Count)
             petRarities.RemoveAt(petRarities.Count - 1);
     }
+
+    // =========================
+    // ADD PET
+    // =========================
 
     public void AddPet(string petName, int rarity)
     {
@@ -87,10 +109,27 @@ public class PetManager : MonoBehaviour
 
         Debug.Log("[PETS] Collected " + petName);
 
+        // Update pet collection quest.
+        if (QuestManager.Instance != null)
+        {
+            QuestManager.Instance.CollectPet();
+        }
+
+        // Play pet collection sound.
+        if (audioSource != null && petObtainedSound != null)
+        {
+            audioSource.PlayOneShot(petObtainedSound);
+        }
+
+        // Automatically equip strongest pets.
         EquipBestPets();
 
         UpdateAllUI();
     }
+
+    // =========================
+    // EQUIP BEST PETS
+    // =========================
 
     public void EquipBestPets()
     {
@@ -129,9 +168,12 @@ public class PetManager : MonoBehaviour
         Debug.Log("[PETS] Equipped " + amount + " best pets!");
     }
 
+    // =========================
+    // SPAWN PETS
+    // =========================
+
     private void SpawnEquippedPets()
     {
-        // Remove previous pet objects.
         foreach (GameObject pet in spawnedPets)
         {
             if (pet != null)
@@ -141,7 +183,10 @@ public class PetManager : MonoBehaviour
         spawnedPets.Clear();
 
         if (player == null)
+        {
+            Debug.LogWarning("[PETS] Player is missing!");
             return;
+        }
 
         foreach (int index in equippedPetIndices)
         {
@@ -150,9 +195,13 @@ public class PetManager : MonoBehaviour
 
             int rarity = petRarities[index];
 
-            // Prefab index uses rarity:
-            // 3 = Common, 4 = Rare, 5 = Epic,
-            // 6 = Legendary, 7 = Mythical.
+            // Prefab order:
+            // 0 = Common
+            // 1 = Rare
+            // 2 = Epic
+            // 3 = Legendary
+            // 4 = Mythical
+
             int prefabIndex = rarity - 3;
 
             if (prefabIndex < 0 ||
@@ -174,37 +223,67 @@ public class PetManager : MonoBehaviour
         }
     }
 
+    // =========================
+    // PET FOLLOWING
+    // =========================
+
     private void UpdatePetFollowing()
     {
         if (player == null)
             return;
 
-        for (int i = 0; i < spawnedPets.Count; i++)
+        int petCount = spawnedPets.Count;
+
+        for (int i = 0; i < petCount; i++)
         {
             if (spawnedPets[i] == null)
                 continue;
 
-            float angle =
-                (360f / Mathf.Max(1, spawnedPets.Count)) * i;
+            // Spread pets evenly behind the player.
+            float horizontalOffset =
+                (i - (petCount - 1) / 2f) * petSpacing;
 
-            float radians = angle * Mathf.Deg2Rad;
+            Vector3 target =
+                player.position
+                - player.forward * followDistance
+                + player.right * horizontalOffset;
 
-            Vector3 offset = new Vector3(
-                Mathf.Cos(radians) * followDistance,
-                0f,
-                Mathf.Sin(radians) * followDistance
+            // Keep pets at player's height.
+            target.y = player.position.y;
+
+            Transform petTransform =
+                spawnedPets[i].transform;
+
+            petTransform.position = Vector3.Lerp(
+                petTransform.position,
+                target,
+                followSpeed * Time.deltaTime
             );
 
-            Vector3 target = player.position + offset;
+            // Smoothly rotate pets towards the player.
+            Vector3 direction =
+                player.position - petTransform.position;
 
-            spawnedPets[i].transform.position =
-                Vector3.Lerp(
-                    spawnedPets[i].transform.position,
-                    target,
-                    followSpeed * Time.deltaTime
-                );
+            direction.y = 0f;
+
+            if (direction.sqrMagnitude > 0.01f)
+            {
+                Quaternion targetRotation =
+                    Quaternion.LookRotation(direction);
+
+                petTransform.rotation =
+                    Quaternion.Slerp(
+                        petTransform.rotation,
+                        targetRotation,
+                        followSpeed * Time.deltaTime
+                    );
+            }
         }
     }
+
+    // =========================
+    // PASSIVE INCOME
+    // =========================
 
     public int GetCoinsPerMinute()
     {
@@ -245,7 +324,7 @@ public class PetManager : MonoBehaviour
         MoneySystem.Instance.money += reward;
 
         CharacterRewardBoard board =
-            FindObjectOfType<CharacterRewardBoard>();
+            FindFirstObjectByType<CharacterRewardBoard>();
 
         if (board != null)
             board.UpdateCoinText();
@@ -253,7 +332,13 @@ public class PetManager : MonoBehaviour
         unclaimedCoins -= reward;
 
         UpdateAllUI();
+
+        Debug.Log("[PETS] Claimed " + reward + " coins!");
     }
+
+    // =========================
+    // PET RARITIES
+    // =========================
 
     public string GetRarityName(int rarity)
     {
@@ -281,6 +366,10 @@ public class PetManager : MonoBehaviour
         }
     }
 
+    // =========================
+    // PET COLLECTION DISPLAY
+    // =========================
+
     public string GetPetCollectionText()
     {
         FixLists();
@@ -300,6 +389,10 @@ public class PetManager : MonoBehaviour
 
         return result;
     }
+
+    // =========================
+    // UPDATE UI
+    // =========================
 
     public void UpdateAllUI()
     {

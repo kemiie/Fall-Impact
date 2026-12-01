@@ -26,11 +26,18 @@ public class TreasureChest : MonoBehaviour
     [Header("Level System")]
     public LevelSystem levelSystem;
 
-    private bool opened;
-    private bool playerNearby;
+    [Header("Chest Audio")]
+    public AudioSource chestAudioSource;
+    public AudioClip chestOpenSound;
+    [Range(0f, 1f)]
+    public float audioVolume = 1f;
+
+    private bool opened = false;
+    private bool playerNearby = false;
 
     private void Start()
     {
+        // Find player automatically.
         if (player == null)
         {
             GameObject foundPlayer =
@@ -40,9 +47,22 @@ public class TreasureChest : MonoBehaviour
                 player = foundPlayer.transform;
         }
 
+        // Find level system.
         if (levelSystem == null)
             levelSystem = FindFirstObjectByType<LevelSystem>();
 
+        // Set up audio.
+        if (chestAudioSource == null)
+            chestAudioSource = GetComponent<AudioSource>();
+
+        if (chestAudioSource == null)
+            chestAudioSource =
+                gameObject.AddComponent<AudioSource>();
+
+        chestAudioSource.playOnAwake = false;
+        chestAudioSource.spatialBlend = 0f;
+
+        // Hide prompt initially.
         if (promptObject != null)
             promptObject.SetActive(false);
     }
@@ -68,6 +88,7 @@ public class TreasureChest : MonoBehaviour
         if (!playerNearby)
             return;
 
+        // Prevent opening chests while UI is open.
         if (UIManager.Instance != null &&
             UIManager.Instance.IsPanelOpen())
             return;
@@ -83,14 +104,28 @@ public class TreasureChest : MonoBehaviour
 
         opened = true;
 
+        // Play opening sound.
+        if (chestAudioSource != null &&
+            chestOpenSound != null)
+        {
+            chestAudioSource.PlayOneShot(
+                chestOpenSound,
+                audioVolume
+            );
+        }
+
+        // Hide interaction prompt.
         if (promptObject != null)
             promptObject.SetActive(false);
 
+        // Hide chest visual.
         if (chestVisual != null)
             chestVisual.SetActive(false);
 
+        // Give rewards.
         GiveRewards();
 
+        // Start respawn timer.
         StartCoroutine(RespawnChest());
     }
 
@@ -99,6 +134,7 @@ public class TreasureChest : MonoBehaviour
         int coins = Random.Range(minCoins, maxCoins + 1);
         int exp = Random.Range(minEXP, maxEXP + 1);
 
+        // Give coins.
         if (MoneySystem.Instance != null)
         {
             MoneySystem.Instance.money += coins;
@@ -107,9 +143,11 @@ public class TreasureChest : MonoBehaviour
                 QuestManager.Instance.EarnCoins(coins);
         }
 
+        // Give EXP.
         if (levelSystem != null)
             levelSystem.AddEXP(exp);
 
+        // Update chest quest progress.
         if (QuestManager.Instance != null)
             QuestManager.Instance.CollectChest();
 

@@ -1,5 +1,7 @@
 using UnityEngine;
 using TMPro;
+using UnityEngine.UI;
+using System.Collections;
 
 public class QuestManager : MonoBehaviour
 {
@@ -40,11 +42,19 @@ public class QuestManager : MonoBehaviour
     [Header("Level System")]
     public LevelSystem levelSystem;
 
-    [Header("Quest UI")]
+    [Header("Shared Quest Panel")]
     public GameObject questPanel;
     public TMP_Text questText;
+    public Button closeQuestButton;
+
+    [Header("Audio")]
+    public AudioSource audioSource;
+    public AudioClip questProgressSound;
+    public AudioClip questCompleteSound;
 
     private int questStage = 0;
+
+    private bool showingCompletion = false;
 
     private void Awake()
     {
@@ -77,13 +87,16 @@ public class QuestManager : MonoBehaviour
         if (questPanel != null)
             questPanel.SetActive(false);
 
+        if (closeQuestButton != null)
+            closeQuestButton.onClick.AddListener(CloseQuestPanel);
+
         StartCrystalQuest();
         UpdateQuestUI();
     }
 
-    // -------------------------
+    // =========================
     // FIRST QUEST
-    // -------------------------
+    // =========================
 
     private void StartCrystalQuest()
     {
@@ -100,9 +113,9 @@ public class QuestManager : MonoBehaviour
         Debug.Log("[QUEST] Crystal Collector started!");
     }
 
-    // -------------------------
+    // =========================
     // SECOND QUEST
-    // -------------------------
+    // =========================
 
     private void StartChestQuest()
     {
@@ -119,15 +132,15 @@ public class QuestManager : MonoBehaviour
         Debug.Log("[QUEST] Treasure Hunter started!");
     }
 
-    // -------------------------
+    // =========================
     // RANDOM QUESTS
-    // -------------------------
+    // =========================
 
     private void GenerateRandomQuest()
     {
         questStage = 2;
 
-        int random = UnityEngine.Random.Range(0, 6);
+        int random = Random.Range(0, 6);
 
         currentProgress = 0;
 
@@ -179,9 +192,9 @@ public class QuestManager : MonoBehaviour
         Debug.Log("[QUEST] New quest: " + currentQuestName);
     }
 
-    // -------------------------
+    // =========================
     // PROGRESS FUNCTIONS
-    // -------------------------
+    // =========================
 
     public void CollectFragment()
     {
@@ -233,44 +246,32 @@ public class QuestManager : MonoBehaviour
             currentTarget
         );
 
-        UpdateQuestUI();
+        Debug.Log(
+            "[QUEST PROGRESS] " +
+            currentQuestName + " " +
+            currentProgress + "/" + currentTarget
+        );
 
         if (currentProgress >= currentTarget)
+        {
             CompleteCurrentQuest();
+            return;
+        }
+
+        PlaySound(questProgressSound);
+
+        if (questPanel != null && questPanel.activeSelf)
+            UpdateQuestUI();
     }
 
-    // -------------------------
+    // =========================
     // QUEST COMPLETION
-    // -------------------------
+    // =========================
 
     private void CompleteCurrentQuest()
     {
-        Debug.Log("[QUEST COMPLETE] " + currentQuestName);
+        string completedName = currentQuestName;
 
-        GiveRewards();
-
-        if (questStage == 0)
-        {
-            firstQuestCompleted = true;
-
-            StartChestQuest();
-        }
-        else if (questStage == 1)
-        {
-            secondQuestCompleted = true;
-
-            GenerateRandomQuest();
-        }
-        else
-        {
-            GenerateRandomQuest();
-        }
-
-        UpdateQuestUI();
-    }
-
-    private void GiveRewards()
-    {
         int expReward;
         int coinReward;
 
@@ -286,41 +287,135 @@ public class QuestManager : MonoBehaviour
         }
         else
         {
-            expReward = UnityEngine.Random.Range(75, 201);
-            coinReward = UnityEngine.Random.Range(50, 151);
+            expReward = Random.Range(75, 201);
+            coinReward = Random.Range(50, 151);
         }
 
-        if (levelSystem != null)
-            levelSystem.AddEXP(expReward);
-        else
-            Debug.LogError("[QUEST] LevelSystem missing!");
+        bool earnedSigil = false;
 
-        if (MoneySystem.Instance != null)
-            MoneySystem.Instance.money += coinReward;
-        else
-            Debug.LogError("[QUEST] MoneySystem missing!");
-
-        // Sigils are earned, never spent.
         if (questStage >= 1 &&
-            UnityEngine.Random.Range(0, 100) < 30)
+            Random.Range(0, 100) < 30)
         {
             sigils++;
-
-            Debug.Log("[QUEST] You earned a Sigil!");
+            earnedSigil = true;
         }
 
-        Debug.Log(
-            "[QUEST REWARD] +" + expReward +
-            " EXP | +" + coinReward + " Coins"
+        // Give EXP.
+        if (levelSystem != null)
+        {
+            levelSystem.AddEXP(expReward);
+        }
+        else
+        {
+            Debug.LogError("[QUEST] LevelSystem missing!");
+        }
+
+        // Give coins.
+        if (MoneySystem.Instance != null)
+        {
+            MoneySystem.Instance.money += coinReward;
+        }
+        else
+        {
+            Debug.LogError("[QUEST] MoneySystem missing!");
+        }
+
+        // Update completion flags.
+        if (questStage == 0)
+            firstQuestCompleted = true;
+
+        if (questStage == 1)
+            secondQuestCompleted = true;
+
+        // Prepare the next quest.
+        if (questStage == 0)
+        {
+            StartChestQuest();
+        }
+        else
+        {
+            GenerateRandomQuest();
+        }
+
+        // Display the completed quest.
+        ShowCompletion(
+            completedName,
+            expReward,
+            coinReward,
+            earnedSigil
         );
+
+        PlaySound(questCompleteSound);
+
+        Debug.Log("[QUEST COMPLETE] " + completedName);
     }
+
+    // =========================
+    // COMPLETION DISPLAY
+    // =========================
+
+    private void ShowCompletion(
+        string questName,
+        int exp,
+        int coins,
+        bool earnedSigil)
+    {
+        showingCompletion = true;
+
+        if (questText != null)
+        {
+            string message =
+                "QUEST COMPLETED!\n\n" +
+                questName + "\n\n" +
+                "REWARDS\n\n" +
+                "+" + exp + " EXP\n" +
+                "+" + coins + " COINS";
+
+            if (earnedSigil)
+                message += "\n+1 SIGIL";
+
+            questText.text = message;
+        }
+
+        // Automatically open the existing quest panel.
+        if (UIManager.Instance != null)
+        {
+            UIManager.Instance.OpenPanel(questPanel);
+        }
+        else if (questPanel != null)
+        {
+            questPanel.SetActive(true);
+
+            if (CursorLock.Instance != null)
+                CursorLock.Instance.UnlockCursor();
+        }
+
+        Debug.Log("[QUEST] Completion panel opened!");
+    }
+
+    // =========================
+    // AUDIO
+    // =========================
+
+    private void PlaySound(AudioClip clip)
+    {
+        if (audioSource != null && clip != null)
+        {
+            audioSource.PlayOneShot(clip);
+        }
+    }
+
+    // =========================
+    // SIGILS
+    // =========================
 
     public void AddSigils(int amount)
     {
         if (amount > 0)
             sigils += amount;
 
-        UpdateQuestUI();
+        if (!showingCompletion)
+            UpdateQuestUI();
     }
 
     public int GetSigils()
@@ -328,13 +423,14 @@ public class QuestManager : MonoBehaviour
         return sigils;
     }
 
-    // -------------------------
-    // DISPLAY
-    // -------------------------
+    // =========================
+    // QUEST DISPLAY
+    // =========================
 
     public string GetQuestDisplayText()
     {
         return
+            "CURRENT QUEST\n\n" +
             currentQuestName + "\n\n" +
             currentQuestDescription + "\n\n" +
             currentProgress + " / " + currentTarget +
@@ -344,9 +440,13 @@ public class QuestManager : MonoBehaviour
 
     public void UpdateQuestUI()
     {
-        if (questText != null)
+        if (questText != null && !showingCompletion)
             questText.text = GetQuestDisplayText();
     }
+
+    // =========================
+    // OPEN AND CLOSE PANEL
+    // =========================
 
     public void OpenQuestPanel()
     {
@@ -355,14 +455,37 @@ public class QuestManager : MonoBehaviour
         else if (questPanel != null)
             questPanel.SetActive(true);
 
+        showingCompletion = false;
+
         UpdateQuestUI();
     }
 
     public void CloseQuestPanel()
     {
+        // After closing, the next opening shows the new quest.
+        showingCompletion = false;
+
+        UpdateQuestUI();
+
         if (UIManager.Instance != null)
+        {
             UIManager.Instance.ClosePanel(questPanel);
+        }
         else if (questPanel != null)
+        {
             questPanel.SetActive(false);
+
+            if (CursorLock.Instance != null)
+                CursorLock.Instance.LockCursor();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (closeQuestButton != null)
+            closeQuestButton.onClick.RemoveListener(CloseQuestPanel);
+
+        if (Instance == this)
+            Instance = null;
     }
 }

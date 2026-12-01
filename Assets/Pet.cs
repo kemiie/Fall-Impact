@@ -2,22 +2,42 @@ using UnityEngine;
 
 public class Pet : MonoBehaviour
 {
-    public Transform player;
-    public float speed;
-    public float stopDistance = 5;
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
+    [Header("Pet Settings")]
+    public string petName;
+    public int rarity;
+
+    [Header("Following")]
+    public float followSpeed = 5f;
+    public float followDistance = 2f;
+
+    private Transform player;
+
+    private void Start()
     {
-        player = GameObject.FindWithTag("Player").transform;
+        if (PetManager.Instance != null)
+        {
+            player = PetManager.Instance.player;
+        }
     }
 
-    void Update()
+    private void LateUpdate()
     {
-        float distance = Vector3.Distance(transform.position, player.position);
-        if (distance > stopDistance)
-        {
-            // Move current position towards target at 'speed' units per second
-            transform.position = Vector3.MoveTowards(transform.position, player.position, speed * Time.deltaTime);
-        }
+        if (player == null)
+            return;
+
+        Vector3 targetPosition =
+            player.position -
+            player.forward * followDistance;
+
+        transform.position = Vector3.Lerp(
+            transform.position,
+            targetPosition,
+            followSpeed * Time.deltaTime
+        );
+    }
+
+    public void SetPlayer(Transform target)
+    {
+        player = target;
     }
 }
