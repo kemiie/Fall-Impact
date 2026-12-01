@@ -164,20 +164,13 @@ public class QuestManager : MonoBehaviour
                 break;
 
             case 2:
-                currentQuestName = "RICH ADVENTURER";
-                currentQuestDescription = "Earn 200 coins";
-                currentObjective = ObjectiveType.EarnCoins;
-                currentTarget = 200;
-                break;
-
-            case 3:
                 currentQuestName = "LITTLE SHOPPER";
                 currentQuestDescription = "Spend 300 coins";
                 currentObjective = ObjectiveType.SpendCoins;
                 currentTarget = 300;
                 break;
 
-            case 4:
+            case 3:
                 currentQuestName = "FRAGMENT FINDER";
                 currentQuestDescription = "Collect 5 magical fragments";
                 currentObjective = ObjectiveType.CollectFragments;
