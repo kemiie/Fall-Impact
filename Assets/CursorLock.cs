@@ -5,6 +5,10 @@ public class CursorLock : MonoBehaviour
 {
     public static CursorLock Instance;
 
+    public FirstPersonLook firstPersonLook;
+
+
+    public GameObject buttonPlan;
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -54,11 +58,15 @@ public class CursorLock : MonoBehaviour
     {
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+        buttonPlan.SetActive(false);
+        firstPersonLook.lockScreen = false;
     }
 
     public void UnlockCursor()
     {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+        buttonPlan.SetActive(true);
+        firstPersonLook.lockScreen = true;
     }
 }
