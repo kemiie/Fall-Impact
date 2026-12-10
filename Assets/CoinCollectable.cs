@@ -1,10 +1,28 @@
+
 using UnityEngine;
+using UnityEngine.Audio;
 
 public class CoinCollectible : MonoBehaviour
 {
+    [Header("Coin Audio")]
+    public AudioSource audioSource;
+
+    [Range(0f, 1f)]
+    public float audioVolume = 1f;
+
     public int coinValue = 10;
 
     private bool collected = false;
+
+    private void Start()
+    {
+        audioSource = GetComponent<AudioSource>();
+
+        if (audioSource == null)
+        {
+            Debug.LogError("AudioSource is missing on the coin!");
+        }
+    }
 
     private void OnTriggerEnter(Collider other)
     {
@@ -21,11 +39,10 @@ public class CoinCollectible : MonoBehaviour
         if (collected)
             return;
 
-        // Also works if the Player tag is on a parent.
+        // Find Player tag, including parent objects.
         Transform player = other;
 
-        while (player != null &&
-               !player.CompareTag("Player"))
+        while (player != null && !player.CompareTag("Player"))
         {
             player = player.parent;
         }
@@ -44,7 +61,8 @@ public class CoinCollectible : MonoBehaviour
         MoneySystem.Instance.money += coinValue;
 
         Debug.Log("COIN COLLECTED! +" + coinValue);
+        audioSource.Play();
 
-        Destroy(gameObject);
+        Destroy(gameObject,1);
     }
 }
